@@ -9,7 +9,6 @@ Players are given a random starting power and can unlock five more by collecting
 ## 📥 Download
 
 - 🔗 [Download on CurseForge](https://www.curseforge.com/minecraft/mc-mods/vaeltrix)
-- 🔗 [Download on Modrinth](https://modrinth.com/mod/vaeltrix)
 
 ---
 
