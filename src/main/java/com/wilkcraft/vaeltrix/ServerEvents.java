@@ -1,0 +1,124 @@
+package com.wilkcraft.vaeltrix;
+
+import com.wilkcraft.vaeltrix.ability.Abilities;
+import com.wilkcraft.vaeltrix.ability.WorldEffects;
+import com.wilkcraft.vaeltrix.data.PlayerPowers;
+import com.wilkcraft.vaeltrix.data.Power;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+
+import java.util.Map;
+
+@EventBusSubscriber(modid = Vaeltrix.MODID)
+public final class ServerEvents {
+
+    @SubscribeEvent
+    public static void onPlayerTick(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer player))
+            return;
+
+        if (player.isOnFire() && WorldEffects.isFireSafe(player))
+            player.clearFire();
+
+        if (player.tickCount % 4 != 0)
+            return;
+        if (player.tickCount % 20 == 0)
+            Abilities.mergeEssences(player);
+
+        PlayerPowers data = player.getData(ModAttachments.POWERS);
+        boolean regen = data.getMana() < PlayerPowers.MAX_MANA;
+        if (regen)
+            data.setMana(data.getMana() + 1);
+        if (regen || player.tickCount % 100 == 0)
+            data.sync(player);
+    }
+
+    @SubscribeEvent
+    public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p) {
+            PlayerPowers data = p.getData(ModAttachments.POWERS);
+            if (!data.isInitialized())
+                Abilities.rollStartingPower(p, data);
+            data.sync(p);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p)
+            p.getData(ModAttachments.POWERS).sync(p);
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(ServerTickEvent.Post event) {
+        WorldEffects.tick(event.getServer());
+    }
+
+    @SubscribeEvent
+    public static void onServerStopping(ServerStoppingEvent event) {
+        WorldEffects.clearAll();
+    }
+
+    @SubscribeEvent
+    public static void onBlockBreak(BlockEvent.BreakEvent event) {
+        if (WorldEffects.isTemp(event.getLevel(), event.getPos()))
+            event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void onExplosion(ExplosionEvent.Detonate event) {
+        event.getAffectedBlocks().removeIf(pos -> WorldEffects.isTemp(event.getLevel(), pos));
+    }
+
+    @SubscribeEvent
+    public static void onIncomingDamage(LivingIncomingDamageEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p
+                && (event.getSource().is(DamageTypes.IN_FIRE) || event.getSource().is(DamageTypes.ON_FIRE))
+                && WorldEffects.isFireSafe(p)) {
+            event.setCanceled(true);
+            p.clearFire();
+        }
+    }
+
+    private record EssenceSource(Power power, float chance) {
+    }
+
+    private static final Map<EntityType<?>, EssenceSource> ESSENCE_SOURCES = Map.of(
+            EntityType.BLAZE, new EssenceSource(Power.FIRE, 0.25f),
+            EntityType.GUARDIAN, new EssenceSource(Power.WATER, 0.25f),
+            EntityType.PHANTOM, new EssenceSource(Power.AIR, 0.25f),
+            EntityType.IRON_GOLEM, new EssenceSource(Power.ROCK, 0.20f),
+            EntityType.WARDEN, new EssenceSource(Power.ROCK, 1.00f),
+            EntityType.AXOLOTL, new EssenceSource(Power.PLANT, 0.20f),
+            EntityType.EVOKER, new EssenceSource(Power.PSYCHIC, 0.35f),
+            EntityType.SHULKER, new EssenceSource(Power.PSYCHIC, 0.25f));
+
+    @SubscribeEvent
+    public static void onMobDrops(LivingDropsEvent event) {
+        if (!(event.getSource().getEntity() instanceof ServerPlayer))
+            return;
+        LivingEntity dead = event.getEntity();
+        EssenceSource src = ESSENCE_SOURCES.get(dead.getType());
+        if (src == null || dead.getRandom().nextFloat() >= src.chance())
+            return;
+        ItemStack stack = new ItemStack(Vaeltrix.ESSENCE.get(src.power()).get());
+        event.getDrops().add(new ItemEntity(dead.level(), dead.getX(), dead.getY(), dead.getZ(), stack));
+    }
+
+    private ServerEvents() {
+    }
+}
