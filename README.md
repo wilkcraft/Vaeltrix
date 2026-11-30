@@ -1,5 +1,7 @@
 # 🔥 Vaeltrix
 
+🌐 **Official website:** [vaeltrix.wilkcraft.work](https://vaeltrix.wilkcraft.work/)
+
 **Vaeltrix** is a NeoForge mod for Minecraft 1.21.1 that adds an elemental and psychic power system to the game.
 
 Players are given a random starting power and can unlock five more by collecting essences from specific mobs and fusing them into cores. Each power provides two active abilities driven by a shared energy pool, a radial selection menu and a lightweight HUD.
