@@ -2,6 +2,7 @@ package com.wilkcraft.vaeltrix.net;
 
 import com.wilkcraft.vaeltrix.Vaeltrix;
 import com.wilkcraft.vaeltrix.ability.Abilities;
+import com.wilkcraft.vaeltrix.client.ClientNetHandler;
 import com.wilkcraft.vaeltrix.data.ClientPowerState;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -24,6 +25,9 @@ public final class ModNetwork {
         registrar.playToClient(SyncPayload.TYPE, SyncPayload.STREAM_CODEC,
                 (payload, ctx) -> ClientPowerState.set(payload.power(), payload.mana(), payload.cd1(), payload.cd2(),
                         payload.unlocked()));
+
+        registrar.playToClient(RollPayload.TYPE, RollPayload.STREAM_CODEC,
+                (payload, ctx) -> ClientNetHandler.openRoulette(payload.power()));
     }
 
     private ModNetwork() {

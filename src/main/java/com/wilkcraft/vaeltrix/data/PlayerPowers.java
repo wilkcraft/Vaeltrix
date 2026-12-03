@@ -15,7 +15,8 @@ public class PlayerPowers {
             Codec.LONG.optionalFieldOf("cd1", 0L).forGetter(p -> p.cd1),
             Codec.LONG.optionalFieldOf("cd2", 0L).forGetter(p -> p.cd2),
             Codec.INT.optionalFieldOf("unlocked", 0).forGetter(p -> p.unlocked),
-            Codec.BOOL.optionalFieldOf("initialized", false).forGetter(p -> p.initialized))
+            Codec.BOOL.optionalFieldOf("initialized", false).forGetter(p -> p.initialized),
+            Codec.BOOL.optionalFieldOf("allCelebrated", false).forGetter(p -> p.allCelebrated))
             .apply(i, PlayerPowers::new));
 
     private int power;
@@ -24,18 +25,33 @@ public class PlayerPowers {
     private long cd2;
     private int unlocked;
     private boolean initialized;
+    private boolean allCelebrated;
 
     public PlayerPowers() {
-        this(0, MAX_MANA, 0L, 0L, 0, false);
+        this(0, MAX_MANA, 0L, 0L, 0, false, false);
     }
 
-    public PlayerPowers(int power, int mana, long cd1, long cd2, int unlocked, boolean initialized) {
+    public PlayerPowers(int power, int mana, long cd1, long cd2, int unlocked, boolean initialized,
+            boolean allCelebrated) {
         this.power = power;
         this.mana = mana;
         this.cd1 = cd1;
         this.cd2 = cd2;
         this.unlocked = unlocked;
         this.initialized = initialized;
+        this.allCelebrated = allCelebrated;
+    }
+
+    public boolean hasAll() {
+        return Integer.bitCount(unlocked) >= Power.values().length;
+    }
+
+    public boolean isAllCelebrated() {
+        return allCelebrated;
+    }
+
+    public void setAllCelebrated(boolean v) {
+        this.allCelebrated = v;
     }
 
     public Power power() {
@@ -80,6 +96,26 @@ public class PlayerPowers {
 
     public void unlock(Power p) {
         unlocked |= 1 << p.ordinal();
+    }
+
+    public boolean canLose(Power p) {
+        return isUnlocked(p) && Integer.bitCount(unlocked) > 1;
+    }
+
+    public boolean lose(Power p) {
+        if (!canLose(p))
+            return false;
+        unlocked &= ~(1 << p.ordinal());
+        allCelebrated = false;
+        if (!isUnlocked(power)) {
+            for (int i = 0; i < Power.values().length; i++) {
+                if (isUnlocked(i)) {
+                    power = i;
+                    break;
+                }
+            }
+        }
+        return true;
     }
 
     public boolean isInitialized() {

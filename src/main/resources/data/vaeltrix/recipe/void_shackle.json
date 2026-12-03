@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["CNC", "CPC", " S "],
+  "key": {
+    "C": { "item": "minecraft:chain" },
+    "N": { "item": "minecraft:netherite_ingot" },
+    "P": { "item": "vaeltrix:core_psychic" },
+    "S": { "item": "minecraft:wither_skeleton_skull" }
+  },
+  "result": { "id": "vaeltrix:void_shackle", "count": 1 }
+}

@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["CNC", "EPE", "OOO"],
+  "key": {
+    "C": { "item": "minecraft:crying_obsidian" },
+    "N": { "item": "minecraft:nether_star" },
+    "E": { "item": "minecraft:echo_shard" },
+    "P": { "item": "vaeltrix:core_psychic" },
+    "O": { "item": "minecraft:obsidian" }
+  },
+  "result": { "id": "vaeltrix:ritual_altar", "count": 1 }
+}

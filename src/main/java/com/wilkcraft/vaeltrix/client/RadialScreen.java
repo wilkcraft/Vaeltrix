@@ -158,9 +158,11 @@ public class RadialScreen extends Screen {
 
         if (open > 0.85f) {
             textScaled(g, focus.plainName(), cx, cy - 17, 1.3f, 0xFF000000 | lighten(focus.color));
-            textScaled(g, keyLine(ClientModEvents.PRIMARY.getTranslatedKeyMessage(), focus.abilityName(true)), cx,
+            textScaled(g, keyLine(ClientModEvents.PRIMARY.getTranslatedKeyMessage(), focus.abilityName(true), false),
+                    cx,
                     cy + 1, 0.65f, 0xDDDDDD);
-            textScaled(g, keyLine(ClientModEvents.SECONDARY.getTranslatedKeyMessage(), focus.abilityName(false)), cx,
+            textScaled(g, keyLine(ClientModEvents.PRIMARY.getTranslatedKeyMessage(), focus.abilityName(false), true),
+                    cx,
                     cy + 11, 0.65f, 0xDDDDDD);
         }
     }
@@ -190,8 +192,8 @@ public class RadialScreen extends Screen {
         return ClientPowerState.isUnlocked(idx) ? idx : -1;
     }
 
-    private static Component keyLine(Component key, Component name) {
-        return Component.empty().append("[").append(key).append("] ").append(name);
+    private static Component keyLine(Component key, Component name, boolean hold) {
+        return Component.empty().append("[").append(key).append(hold ? "…] " : "] ").append(name);
     }
 
     private void textScaled(GuiGraphics g, Component text, float x, float y, float scale, int color) {
@@ -202,18 +204,18 @@ public class RadialScreen extends Screen {
         g.pose().popPose();
     }
 
-    private static int argb(int a, int rgb) {
+    static int argb(int a, int rgb) {
         return (Mth.clamp(a, 0, 255) << 24) | (rgb & 0xFFFFFF);
     }
 
-    private static int scaleRgb(int rgb, float f) {
+    static int scaleRgb(int rgb, float f) {
         int r = (int) (((rgb >> 16) & 255) * f);
         int g = (int) (((rgb >> 8) & 255) * f);
         int b = (int) ((rgb & 255) * f);
         return (r << 16) | (g << 8) | b;
     }
 
-    private static int lighten(int rgb) {
+    static int lighten(int rgb) {
         int r = (rgb >> 16) & 255;
         int g = (rgb >> 8) & 255;
         int b = rgb & 255;
@@ -223,7 +225,7 @@ public class RadialScreen extends Screen {
         return (r << 16) | (g << 8) | b;
     }
 
-    private void drawSector(GuiGraphics g, float cx, float cy, float r1, float r2, double a0, double a1,
+    static void drawSector(GuiGraphics g, float cx, float cy, float r1, float r2, double a0, double a1,
             int innerArgb, int outerArgb) {
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();

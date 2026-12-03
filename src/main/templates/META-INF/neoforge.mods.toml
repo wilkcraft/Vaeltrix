@@ -14,7 +14,7 @@ version="${mod_version}"
 
 displayName="${mod_name}"
 
-displayURL=""
+displayURL="https://vaeltrix.wilkcraft.work/"
 
 logoFile="logo.png"
 

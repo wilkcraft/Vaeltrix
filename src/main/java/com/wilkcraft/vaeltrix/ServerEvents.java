@@ -5,6 +5,7 @@ import com.wilkcraft.vaeltrix.ability.WorldEffects;
 import com.wilkcraft.vaeltrix.data.PlayerPowers;
 import com.wilkcraft.vaeltrix.data.Power;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -71,6 +72,7 @@ public final class ServerEvents {
     @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent event) {
         WorldEffects.clearAll();
+        Abilities.clearRituals();
     }
 
     @SubscribeEvent
@@ -86,6 +88,11 @@ public final class ServerEvents {
 
     @SubscribeEvent
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
+        if (event.getEntity() instanceof ServerPlayer cp && Abilities.isChoosing(cp)
+                && !event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            event.setCanceled(true);
+            return;
+        }
         if (event.getEntity() instanceof ServerPlayer p
                 && (event.getSource().is(DamageTypes.IN_FIRE) || event.getSource().is(DamageTypes.ON_FIRE))
                 && WorldEffects.isFireSafe(p)) {
