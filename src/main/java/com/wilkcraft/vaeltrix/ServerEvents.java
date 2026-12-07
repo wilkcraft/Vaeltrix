@@ -10,6 +10,7 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -18,6 +19,7 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -104,15 +106,19 @@ public final class ServerEvents {
     private record EssenceSource(Power power, float chance) {
     }
 
-    private static final Map<EntityType<?>, EssenceSource> ESSENCE_SOURCES = Map.of(
-            EntityType.BLAZE, new EssenceSource(Power.FIRE, 0.25f),
-            EntityType.GUARDIAN, new EssenceSource(Power.WATER, 0.25f),
-            EntityType.PHANTOM, new EssenceSource(Power.AIR, 0.25f),
-            EntityType.IRON_GOLEM, new EssenceSource(Power.ROCK, 0.20f),
-            EntityType.WARDEN, new EssenceSource(Power.ROCK, 1.00f),
-            EntityType.AXOLOTL, new EssenceSource(Power.PLANT, 0.20f),
-            EntityType.EVOKER, new EssenceSource(Power.PSYCHIC, 0.35f),
-            EntityType.SHULKER, new EssenceSource(Power.PSYCHIC, 0.25f));
+    private static final Map<EntityType<?>, EssenceSource> ESSENCE_SOURCES = Map.ofEntries(
+            Map.entry(EntityType.BLAZE, new EssenceSource(Power.FIRE, 0.25f)),
+            Map.entry(EntityType.GUARDIAN, new EssenceSource(Power.WATER, 0.25f)),
+            Map.entry(EntityType.PHANTOM, new EssenceSource(Power.AIR, 0.25f)),
+            Map.entry(EntityType.IRON_GOLEM, new EssenceSource(Power.ROCK, 0.20f)),
+            Map.entry(EntityType.WARDEN, new EssenceSource(Power.ROCK, 1.00f)),
+            Map.entry(EntityType.AXOLOTL, new EssenceSource(Power.PLANT, 0.20f)),
+            Map.entry(EntityType.EVOKER, new EssenceSource(Power.PSYCHIC, 0.35f)),
+            Map.entry(EntityType.SHULKER, new EssenceSource(Power.PSYCHIC, 0.25f)),
+            Map.entry(EntityType.STRAY, new EssenceSource(Power.ICE, 0.25f)),
+            Map.entry(EntityType.WITCH, new EssenceSource(Power.LIGHTNING, 0.25f)),
+            Map.entry(EntityType.ENDERMAN, new EssenceSource(Power.SHADOW, 0.20f)),
+            Map.entry(EntityType.WITHER_SKELETON, new EssenceSource(Power.SHADOW, 0.25f)));
 
     @SubscribeEvent
     public static void onMobDrops(LivingDropsEvent event) {
@@ -120,6 +126,8 @@ public final class ServerEvents {
             return;
         LivingEntity dead = event.getEntity();
         EssenceSource src = ESSENCE_SOURCES.get(dead.getType());
+        if (dead instanceof Creeper c && c.isPowered())
+            src = new EssenceSource(Power.LIGHTNING, 0.5f);
         if (src == null || dead.getRandom().nextFloat() >= src.chance())
             return;
         ItemStack stack = new ItemStack(Vaeltrix.ESSENCE.get(src.power()).get());
@@ -127,5 +135,10 @@ public final class ServerEvents {
     }
 
     private ServerEvents() {
+    }
+
+    @SubscribeEvent
+    public static void onServerStarted(ServerStartedEvent event) {
+        WorldEffects.cleanupOrphans(event.getServer());
     }
 }

@@ -17,8 +17,9 @@ import static com.wilkcraft.vaeltrix.client.RadialScreen.scaleRgb;
 
 public class RouletteScreen extends Screen {
   private static final int INNER = 38;
-  private static final int OUTER = 88;
-  private static final double HALF_SPAN = 27;
+  private static final int OUTER = 104;
+  private static final double STEP = 360.0 / Power.values().length;
+  private static final double HALF_SPAN = STEP / 2 - 3;
 
   private final int target;
   private final int[] schedule;
@@ -39,12 +40,11 @@ public class RouletteScreen extends Screen {
   @Override
   protected void init() {
     icons = new ItemStack[] {
-        new ItemStack(Items.BLAZE_POWDER),
-        new ItemStack(Items.WATER_BUCKET),
-        new ItemStack(Items.FEATHER),
-        new ItemStack(Items.COBBLESTONE),
-        new ItemStack(Items.OAK_SAPLING),
-        new ItemStack(Items.ENDER_EYE)
+        new ItemStack(Items.BLAZE_POWDER), new ItemStack(Items.WATER_BUCKET),
+        new ItemStack(Items.FEATHER), new ItemStack(Items.COBBLESTONE),
+        new ItemStack(Items.OAK_SAPLING), new ItemStack(Items.ENDER_EYE),
+        new ItemStack(Items.PACKED_ICE), new ItemStack(Items.LIGHTNING_ROD),
+        new ItemStack(Items.AMETHYST_SHARD)
     };
   }
 
@@ -91,7 +91,7 @@ public class RouletteScreen extends Screen {
     float t = age + pt;
     float open = Math.min(1f, t / 8f);
     boolean revealed = age >= revealAt;
-    int current = revealed ? target : steps() % 6;
+    int current = revealed ? target : steps() % Power.values().length;
     Power[] all = Power.values();
     Power focus = all[current];
 
@@ -106,7 +106,7 @@ public class RouletteScreen extends Screen {
 
     for (int i = 0; i < all.length; i++) {
       boolean on = i == current;
-      double center = -90 + i * 60;
+      double center = -90 + i * STEP;
       float pop = on ? (revealed ? 10 + 4 * (float) Math.sin(t * 0.3) : 8) : 0;
       int c = all[i].color;
 
@@ -129,7 +129,7 @@ public class RouletteScreen extends Screen {
         int tx = (int) (cx + Math.cos(mid) * rr);
         int ty = (int) (cy + Math.sin(mid) * rr);
         g.renderItem(icons[i], tx - 8, ty - 14);
-        g.drawCenteredString(font, all[i].plainName(), tx, ty + 5, on ? 0xFFFFFF : 0xB0B0B0);
+        textScaled(g, all[i].plainName(), tx, ty + 5, 0.75f, on ? 0xFFFFFF : 0xB0B0B0);
       }
     }
 

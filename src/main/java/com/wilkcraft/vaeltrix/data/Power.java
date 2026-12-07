@@ -9,7 +9,10 @@ public enum Power {
     AIR("air", 0xCFEFFF, 15, 30, 20, 120),
     ROCK("rock", 0x8B7355, 25, 35, 40, 200),
     PLANT("plant", 0x3DBE4A, 20, 40, 30, 200),
-    PSYCHIC("psychic", 0xE6193C, 25, 45, 30, 160);
+    PSYCHIC("psychic", 0xE6193C, 25, 45, 30, 160),
+    ICE("ice", 0x5BD5E6, 20, 40, 25, 200),
+    LIGHTNING("lightning", 0xFFD92E, 20, 35, 20, 140),
+    SHADOW("shadow", 0x7A5CC7, 25, 40, 30, 220);
 
     public final String id;
     public final int color;

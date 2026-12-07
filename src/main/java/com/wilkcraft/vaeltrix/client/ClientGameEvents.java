@@ -3,19 +3,20 @@ package com.wilkcraft.vaeltrix.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.wilkcraft.vaeltrix.Vaeltrix;
 import com.wilkcraft.vaeltrix.ability.Abilities;
-import com.wilkcraft.vaeltrix.ability.Fx;
+import com.wilkcraft.vaeltrix.client.fx.FxManager;
 import com.wilkcraft.vaeltrix.data.ClientPowerState;
-import com.wilkcraft.vaeltrix.data.Power;
 import com.wilkcraft.vaeltrix.net.ActionPayload;
 
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.Input;
-import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.BlockPos;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -57,14 +58,30 @@ public final class ClientGameEvents {
             hold++;
             if (hold == CHARGE_TICKS)
                 mc.player.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, 0.6f, 1.5f);
-            if (hold >= 4 && ClientPowerState.power() == Power.PSYCHIC)
-                showMarker(mc, hold >= CHARGE_TICKS);
+            if (hold >= 4) {
+                boolean charged = hold >= CHARGE_TICKS;
+                switch (ClientPowerState.power()) {
+                    case PSYCHIC -> showMarker(mc, charged);
+                    case LIGHTNING -> showBlink(mc, charged);
+                    case ICE -> showBridge(mc, charged);
+                    case ROCK -> FxManager.preview(FxManager.PreviewKind.WALL, mc.player.position(),
+                            mc.player.getLookAngle(), charged);
+                    case FIRE -> showRadius(mc, FxManager.PreviewKind.NOVA, charged);
+                    case WATER -> showRadius(mc, FxManager.PreviewKind.TIDE, charged);
+                    case PLANT -> showRadius(mc, FxManager.PreviewKind.BLOOM, charged);
+                    case SHADOW -> showRadius(mc, FxManager.PreviewKind.VEIL, charged);
+                    default -> {
+                    }
+                }
+            }
         } else if (hold > 0) {
             send(hold >= CHARGE_TICKS ? Abilities.SECONDARY : Abilities.PRIMARY);
             hold = 0;
         } else if (clicked) {
             send(Abilities.PRIMARY);
         }
+
+        armLift += (chargeProgress() - armLift) * 0.35f;
     }
 
     @SubscribeEvent
@@ -107,39 +124,50 @@ public final class ClientGameEvents {
         return hold < 4 ? 0f : Math.min(1f, hold / (float) CHARGE_TICKS);
     }
 
+    private static float armLift = 0f;
+
+    public static float armLift() {
+        return armLift;
+    }
+
     private static void showMarker(Minecraft mc, boolean charged) {
         HitResult hr = mc.player.pick(10, 1f, false);
         Vec3 p = hr.getType() == HitResult.Type.BLOCK
                 ? hr.getLocation()
                 : mc.player.getEyePosition().add(mc.player.getLookAngle().scale(10));
+        com.wilkcraft.vaeltrix.client.fx.FxManager.marker(p, charged);
+    }
 
-        int t = mc.player.tickCount;
-        double spin = t * (charged ? 0.35 : 0.2);
-
-        for (int i = 0; i < (charged ? 3 : 2); i++) {
-            mc.level.addParticle(ParticleTypes.REVERSE_PORTAL,
-                    p.x + (mc.level.random.nextDouble() - 0.5) * 0.6,
-                    p.y + mc.level.random.nextDouble() * 1.2,
-                    p.z + (mc.level.random.nextDouble() - 0.5) * 0.6,
-                    0, 0.04, 0);
+    private static void showBlink(Minecraft mc, boolean charged) {
+        var p = mc.player;
+        Vec3 start = p.position(), look = p.getLookAngle(), eye = p.getEyePosition();
+        BlockHitResult hit = mc.level.clip(new ClipContext(eye, eye.add(look.scale(12)),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+        double max = hit.getType() == HitResult.Type.BLOCK
+                ? Math.max(0, hit.getLocation().distanceTo(eye) - 0.6)
+                : 12;
+        for (double d = max; d >= 2; d -= 0.5) {
+            Vec3 target = start.add(look.scale(d));
+            if (mc.level.noCollision(p, p.getBoundingBox().move(target.subtract(start)))) {
+                FxManager.preview(FxManager.PreviewKind.BLINK, target, target.subtract(start), charged);
+                return;
+            }
         }
+    }
 
-        int points = charged ? 6 : 3;
-        for (int i = 0; i < points; i++) {
-            double a = spin + Math.PI * 2 * i / points;
-            double h = ((t + i * 3) % 14) / 14.0 * 1.2;
-            mc.level.addParticle(Fx.PSY,
-                    p.x + Math.cos(a) * 0.5, p.y + 0.1 + h, p.z + Math.sin(a) * 0.5, 0, 0, 0);
-        }
+    private static void showBridge(Minecraft mc, boolean charged) {
+        Vec3 look = mc.player.getLookAngle();
+        Vec3 flat = new Vec3(look.x, 0, look.z);
+        if (flat.lengthSqr() < 1.0E-4)
+            return;
+        BlockPos base = mc.player.blockPosition().below();
+        FxManager.preview(FxManager.PreviewKind.BRIDGE,
+                new Vec3(base.getX(), base.getY(), base.getZ()), flat.normalize(), charged);
+    }
 
-        if (charged) {
-            mc.level.addParticle(ParticleTypes.END_ROD, p.x, p.y + 0.3, p.z, 0, 0.05, 0);
-            mc.level.addParticle(ParticleTypes.END_ROD,
-                    p.x + (mc.level.random.nextDouble() - 0.5) * 0.4,
-                    p.y + 0.1 + mc.level.random.nextDouble() * 0.8,
-                    p.z + (mc.level.random.nextDouble() - 0.5) * 0.4,
-                    0, 0.03, 0);
-        }
+    private static void showRadius(Minecraft mc, FxManager.PreviewKind kind, boolean charged) {
+        if (charged)
+            FxManager.preview(kind, mc.player.position(), mc.player.getLookAngle(), true);
     }
 
     private ClientGameEvents() {

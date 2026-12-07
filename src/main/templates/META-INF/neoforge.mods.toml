@@ -37,3 +37,6 @@ Elemental and psychic powers: fire, water, air, rock, plant and chaos magic.
     versionRange="${minecraft_version_range}"
     ordering="NONE"
     side="BOTH"
+
+[[mixins]]
+config = "vaeltrix.mixins.json"

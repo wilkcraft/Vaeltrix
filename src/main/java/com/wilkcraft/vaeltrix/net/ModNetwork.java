@@ -28,6 +28,9 @@ public final class ModNetwork {
 
         registrar.playToClient(RollPayload.TYPE, RollPayload.STREAM_CODEC,
                 (payload, ctx) -> ClientNetHandler.openRoulette(payload.power()));
+
+        registrar.playToClient(FxPayload.TYPE, FxPayload.STREAM_CODEC,
+                (payload, ctx) -> ClientNetHandler.spawnFx(payload));
     }
 
     private ModNetwork() {

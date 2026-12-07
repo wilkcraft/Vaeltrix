@@ -16,7 +16,7 @@ public record RollPayload(int power) implements CustomPacketPayload {
   public static final int HOLD_TICKS = 50;
 
   public static int[] schedule(int power) {
-    int steps = 24 + power;
+    int steps = 18 + power;
     int[] t = new int[steps];
     int time = 10;
     for (int i = 0; i < steps; i++) {

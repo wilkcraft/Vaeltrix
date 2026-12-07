@@ -1,5 +1,6 @@
 {
   "key.categories.vaeltrix": "Vaeltrix",
+  "itemGroup.vaeltrix": "Vaeltrix",
   "key.vaeltrix.menu": "Power menu",
   "key.vaeltrix.primary": "Primary ability",
 
@@ -22,6 +23,21 @@
   "ability.vaeltrix.plant.secondary": "Bloom",
   "ability.vaeltrix.psychic.primary": "Chaos Blast",
   "ability.vaeltrix.psychic.secondary": "Hex",
+  "power.vaeltrix.ice": "Ice",
+  "power.vaeltrix.lightning": "Lightning",
+  "power.vaeltrix.shadow": "Shadow and Light",
+  "ability.vaeltrix.ice.primary": "Frozen Ray",
+  "ability.vaeltrix.ice.secondary": "Ice Bridge",
+  "ability.vaeltrix.lightning.primary": "Chain Lightning",
+  "ability.vaeltrix.lightning.secondary": "Blink",
+  "ability.vaeltrix.shadow.primary": "Flash",
+  "ability.vaeltrix.shadow.secondary": "Shadow Veil",
+  "item.vaeltrix.essence_ice": "Ice Essence",
+  "item.vaeltrix.core_ice": "Ice Core",
+  "item.vaeltrix.essence_lightning": "Lightning Essence",
+  "item.vaeltrix.core_lightning": "Lightning Core",
+  "item.vaeltrix.essence_shadow": "Shadow and Light Essence",
+  "item.vaeltrix.core_shadow": "Shadow and Light Core",
 
   "msg.vaeltrix.selected": "Power: %s",
   "msg.vaeltrix.cooldown": "Still on cooldown",

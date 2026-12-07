@@ -4,13 +4,13 @@ import com.wilkcraft.vaeltrix.ModAttachments;
 import com.wilkcraft.vaeltrix.Vaeltrix;
 import com.wilkcraft.vaeltrix.data.PlayerPowers;
 import com.wilkcraft.vaeltrix.data.Power;
+import com.wilkcraft.vaeltrix.fx.FxType;
 import com.wilkcraft.vaeltrix.net.RollPayload;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -23,10 +23,12 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BiomeTags;
+import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.BoneMealItem;
 import net.minecraft.world.item.Item;
@@ -35,7 +37,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -57,7 +58,7 @@ public final class Abilities {
 
     public static final int RITUAL_CORES = 2, RITUAL_PEARLS = 2, RITUAL_TICKS = 100;
     private static final Set<Long> ACTIVE_RITUALS = ConcurrentHashMap.newKeySet();
-    public static final int UNLOCK_ANIM_TICKS = 40, ALL_ANIM_TICKS = 50;
+    public static final int UNLOCK_ANIM_TICKS = 58, ALL_ANIM_TICKS = 50;
     private static final Map<UUID, Long> ANIM_END = new ConcurrentHashMap<>();
     private static final Set<UUID> CHOOSING = ConcurrentHashMap.newKeySet();
 
@@ -96,18 +97,9 @@ public final class Abilities {
         }
     }
 
-    private static ParticleOptions powerParticle(Power power) {
-        return switch (power) {
-            case FIRE -> Fx.EMBER;
-            case WATER -> Fx.AQUA;
-            case AIR -> ParticleTypes.CLOUD;
-            case ROCK -> new BlockParticleOption(ParticleTypes.DUST_PILLAR, Blocks.STONE.defaultBlockState());
-            case PLANT -> Fx.LEAF;
-            case PSYCHIC -> Fx.PSY;
-        };
-    }
-
     public static void handle(ServerPlayer player, int action) {
+        if (isChoosing(player))
+            return;
         PlayerPowers data = player.getData(ModAttachments.POWERS);
 
         if (action >= SELECT_BASE) {
@@ -145,6 +137,9 @@ public final class Abilities {
             case ROCK -> primary ? rockSpikes(level, player) : stoneSkin(level, player);
             case PLANT -> primary ? vineBind(level, player) : bloom(level, player);
             case PSYCHIC -> primary ? chaosBlast(level, player) : hex(level, player);
+            case ICE -> primary ? frostRay(level, player) : iceBridge(level, player);
+            case LIGHTNING -> primary ? chainLightning(level, player) : blink(level, player);
+            case SHADOW -> primary ? flash(level, player) : shadowVeil(level, player);
         };
 
         if (!ok) {
@@ -184,6 +179,16 @@ public final class Abilities {
         if (b.is(BiomeTags.IS_END) || b.is(Biomes.MUSHROOM_FIELDS) || b.is(Biomes.DARK_FOREST)
                 || b.is(Biomes.DEEP_DARK))
             w[Power.PSYCHIC.ordinal()] += BONUS;
+        if (b.is(Biomes.SNOWY_PLAINS) || b.is(Biomes.ICE_SPIKES) || b.is(Biomes.FROZEN_OCEAN)
+                || b.is(Biomes.DEEP_FROZEN_OCEAN) || b.is(Biomes.FROZEN_RIVER) || b.is(Biomes.SNOWY_TAIGA)
+                || b.is(Biomes.SNOWY_BEACH) || b.is(Biomes.GROVE) || b.is(Biomes.SNOWY_SLOPES)
+                || b.is(Biomes.FROZEN_PEAKS) || b.is(Biomes.JAGGED_PEAKS))
+            w[Power.ICE.ordinal()] += BONUS;
+        if (p.serverLevel().isThundering() || b.is(Biomes.PLAINS) || b.is(Biomes.SUNFLOWER_PLAINS)
+                || b.is(Biomes.MEADOW))
+            w[Power.LIGHTNING.ordinal()] += BONUS;
+        if (b.is(Biomes.DARK_FOREST) || b.is(Biomes.DEEP_DARK) || b.is(Biomes.SOUL_SAND_VALLEY))
+            w[Power.SHADOW.ordinal()] += BONUS;
 
         int total = 0;
         for (int x : w)
@@ -270,7 +275,7 @@ public final class Abilities {
         ACTIVE_RITUALS.add(altar.asLong());
 
         final Vec3 base = Vec3.atBottomCenterOf(altar).add(0, 0.75, 0);
-        final ParticleOptions pt = powerParticle(power);
+        SpellFx.at(level, FxType.RITUAL, base, power.ordinal() + (success ? 0 : 10));
         target.connection.teleport(base.x, base.y, base.z, target.getYRot(), target.getXRot());
         target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, RITUAL_TICKS + 20, 9, false, false));
         target.addEffect(new MobEffectInstance(MobEffects.JUMP, RITUAL_TICKS + 20, 128, false, false));
@@ -284,14 +289,9 @@ public final class Abilities {
                 double t = k / (double) RITUAL_TICKS;
                 if (k % 5 == 0 && target.position().distanceToSqr(base) > 0.25)
                     target.connection.teleport(base.x, base.y, base.z, target.getYRot(), target.getXRot());
-                Fx.spiral(level, base, 2.0 - 1.2 * t, 2.4, k * 0.6, pt);
-                Fx.spiral(level, base, 2.0 - 1.2 * t, 2.4, k * 0.6 + Math.PI, ParticleTypes.ENCHANT);
-                level.sendParticles(ParticleTypes.REVERSE_PORTAL, base.x, base.y + 1, base.z, 4, 0.5, 0.7, 0.5, 0.05);
-                if (k % 10 == 0) {
-                    Fx.ring(level, base.add(0, 0.3, 0), 2.2 - 1.4 * t, pt);
+                if (k % 10 == 0)
                     level.playSound(null, altar, SoundEvents.BEACON_AMBIENT, SoundSource.BLOCKS, 1f,
                             0.6f + (float) t);
-                }
             });
         }
 
@@ -306,9 +306,6 @@ public final class Abilities {
                 PlayerPowers td = target.getData(ModAttachments.POWERS);
                 if (td.lose(power)) {
                     td.sync(target);
-                    level.sendParticles(ParticleTypes.FLASH, base.x, base.y + 1, base.z, 1, 0, 0, 0, 0);
-                    level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, base.x, base.y + 0.5, base.z, 1, 0, 0, 0, 0);
-                    Fx.shockwave(level, base.add(0, 0.2, 0), 5, pt);
                     level.playSound(null, altar, SoundEvents.ANVIL_LAND, SoundSource.BLOCKS, 1f, 0.5f);
                     lostAnimation(level, target, power);
                     target.sendSystemMessage(Component.translatable("ritual.vaeltrix.lost", power.displayName()));
@@ -329,9 +326,6 @@ public final class Abilities {
                     return;
                 }
             }
-            level.sendParticles(ParticleTypes.LARGE_SMOKE, base.x, base.y + 1, base.z, 40, 0.8, 0.8, 0.8, 0.03);
-            level.sendParticles(ParticleTypes.SOUL, base.x, base.y + 1, base.z, 25, 0.6, 0.8, 0.6, 0.05);
-            level.sendParticles(ParticleTypes.SMOKE, base.x, base.y + 0.2, base.z, 30, 1.2, 0.1, 1.2, 0.01);
             level.playSound(null, altar, SoundEvents.GLASS_BREAK, SoundSource.BLOCKS, 1.2f, 0.6f);
             level.playSound(null, altar, SoundEvents.BEACON_DEACTIVATE, SoundSource.BLOCKS, 1f, 0.7f);
             user.displayClientMessage(Component.translatable("ritual.vaeltrix.fail"), true);
@@ -374,141 +368,46 @@ public final class Abilities {
         }
     }
 
+    private static SoundEvent powerSound(Power power) {
+        return switch (power) {
+            case FIRE -> SoundEvents.DRAGON_FIREBALL_EXPLODE;
+            case WATER -> SoundEvents.GENERIC_SPLASH;
+            case AIR -> SoundEvents.WIND_CHARGE_BURST.value();
+            case ROCK -> SoundEvents.ANVIL_LAND;
+            case PLANT -> SoundEvents.BONE_MEAL_USE;
+            case PSYCHIC -> SoundEvents.EVOKER_CAST_SPELL;
+            case ICE -> SoundEvents.PLAYER_HURT_FREEZE;
+            case LIGHTNING -> SoundEvents.LIGHTNING_BOLT_IMPACT;
+            case SHADOW -> SoundEvents.ENDERMAN_TELEPORT;
+        };
+    }
+
     private static void unlockAnimation(ServerLevel level, ServerPlayer p, Power power) {
-        final int duration = UNLOCK_ANIM_TICKS;
-        ANIM_END.put(p.getUUID(), level.getGameTime() + duration + 2);
-        final BlockParticleOption rock = new BlockParticleOption(ParticleTypes.DUST_PILLAR,
-                Blocks.STONE.defaultBlockState());
+        ANIM_END.put(p.getUUID(), level.getGameTime() + UNLOCK_ANIM_TICKS + 2);
+        SpellFx.follow(level, FxType.UNLOCK, p, power.ordinal() + 1);
         sound(level, p, SoundEvents.BEACON_ACTIVATE, 1.4f);
 
-        for (int i = 0; i < duration; i++) {
+        for (int i = 0; i < 40; i += 8) {
             final int k = i;
             WorldEffects.later(level, k, () -> {
-                if (!p.isAlive())
-                    return;
-                Vec3 b = p.position();
-                double t = k / (double) duration;
-                switch (power) {
-                    case FIRE -> {
-                        Fx.spiral(level, b, 1.8 - 1.2 * t, 2.6, k * 0.6, Fx.EMBER);
-                        Fx.spiral(level, b, 1.8 - 1.2 * t, 2.6, k * 0.6 + Math.PI, ParticleTypes.FLAME);
-                        if (k % 5 == 0) {
-                            level.sendParticles(ParticleTypes.LAVA, b.x, b.y + 1, b.z, 3, 0.8, 0.4, 0.8, 0.1);
-                            sound(level, p, SoundEvents.LAVA_POP, 0.8f + level.random.nextFloat() * 0.4f);
-                        }
-                    }
-                    case WATER -> {
-                        level.sendParticles(ParticleTypes.FALLING_WATER, b.x, b.y + 3, b.z, 12, 0.9, 0.2, 0.9, 0);
-                        level.sendParticles(ParticleTypes.BUBBLE_POP, b.x, b.y + 0.3, b.z, 4, 0.5, 0.1, 0.5, 0.05);
-                        if (k % 4 == 0)
-                            Fx.ring(level, b.add(0, 0.1, 0), 0.4 + 2.2 * t, Fx.AQUA);
-                        if (k % 8 == 0)
-                            sound(level, p, SoundEvents.BUBBLE_COLUMN_UPWARDS_AMBIENT, 1.2f);
-                    }
-                    case AIR -> {
-                        Fx.spiral(level, b, 0.6 + 1.6 * t, 3.0, k * 0.9, ParticleTypes.CLOUD);
-                        Fx.spiral(level, b, 0.4 + 1.2 * t, 3.0, k * 0.9 + Math.PI, ParticleTypes.CLOUD);
-                        if (k % 10 == 0)
-                            sound(level, p, SoundEvents.PHANTOM_SWOOP, 1.0f + (float) t);
-                    }
-                    case ROCK -> {
-                        if (k % 4 == 0) {
-                            for (int j = 0; j < 8; j++) {
-                                double a = Math.PI * 2 * j / 8 + k * 0.1;
-                                double r = 2.2 - 1.6 * t;
-                                level.sendParticles(rock, b.x + Math.cos(a) * r, b.y + 0.2, b.z + Math.sin(a) * r,
-                                        12, 0.2, 0.2, 0.2, 0.12);
-                            }
-                        }
-                        if (k % 8 == 0)
-                            sound(level, p, SoundEvents.STONE_BREAK, 0.6f + (float) t * 0.5f);
-                    }
-                    case PLANT -> {
-                        Fx.spiral(level, b, 0.5 + 1.5 * t, 2.4, k * 0.5, Fx.LEAF);
-                        Fx.spiral(level, b, 0.5 + 1.5 * t, 2.4, k * 0.5 + Math.PI, ParticleTypes.COMPOSTER);
-                        level.sendParticles(ParticleTypes.CHERRY_LEAVES, b.x, b.y + 3, b.z, 2, 1.2, 0.3, 1.2, 0.01);
-                        if (k % 10 == 0)
-                            sound(level, p, SoundEvents.BONE_MEAL_USE, 1f);
-                    }
-                    case PSYCHIC -> {
-                        Fx.spiral(level, b, 2.0 - 1.6 * t, 2.8, k * 0.7, Fx.PSY);
-                        Fx.spiral(level, b, 2.0 - 1.6 * t, 2.8, k * 0.7 + Math.PI, ParticleTypes.ENCHANT);
-                        level.sendParticles(ParticleTypes.REVERSE_PORTAL, b.x, b.y + 1, b.z, 6, 1.2, 1.0, 1.2, 0.05);
-                        if (k % 10 == 0)
-                            sound(level, p, SoundEvents.EVOKER_PREPARE_SUMMON, 1f);
-                    }
-                }
+                if (p.isAlive())
+                    sound(level, p, SoundEvents.AMETHYST_BLOCK_CHIME, 0.7f + k / 40f * 1.1f);
             });
         }
-
-        WorldEffects.later(level, duration, () -> {
-            Vec3 c = p.position().add(0, 0.2, 0);
+        WorldEffects.later(level, 40, () -> {
+            if (!p.isAlive())
+                return;
             sound(level, p, SoundEvents.PLAYER_LEVELUP, 0.8f);
-            level.sendParticles(ParticleTypes.FLASH, c.x, c.y + 1, c.z, 1, 0, 0, 0, 0);
-            switch (power) {
-                case FIRE -> {
-                    Fx.shockwave(level, c, 5, ParticleTypes.FLAME);
-                    Fx.shockwave(level, c.add(0, 0.1, 0), 5, Fx.EMBER);
-                    level.sendParticles(ParticleTypes.EXPLOSION, c.x, c.y + 1, c.z, 3, 0.8, 0.5, 0.8, 0);
-                    sound(level, p, SoundEvents.DRAGON_FIREBALL_EXPLODE, 1f);
-                }
-                case WATER -> {
-                    Fx.shockwave(level, c, 5, Fx.AQUA);
-                    level.sendParticles(ParticleTypes.SPLASH, c.x, c.y + 1, c.z, 80, 0.8, 0.8, 0.8, 0.2);
-                    sound(level, p, SoundEvents.GENERIC_SPLASH, 0.8f);
-                }
-                case AIR -> {
-                    Fx.shockwave(level, c, 5, ParticleTypes.CLOUD);
-                    level.sendParticles(ParticleTypes.GUST_EMITTER_LARGE, c.x, c.y, c.z, 1, 0, 0, 0, 0);
-                    sound(level, p, SoundEvents.WIND_CHARGE_BURST.value(), 1f);
-                }
-                case ROCK -> {
-                    Fx.shockwave(level, c, 5, rock);
-                    level.sendParticles(rock, c.x, c.y, c.z, 80, 0.8, 0.3, 0.8, 0.25);
-                    sound(level, p, SoundEvents.STONE_BREAK, 0.6f);
-                    sound(level, p, SoundEvents.ANVIL_LAND, 0.6f);
-                }
-                case PLANT -> {
-                    Fx.shockwave(level, c, 5, Fx.LEAF);
-                    level.sendParticles(ParticleTypes.HAPPY_VILLAGER, c.x, c.y + 1, c.z, 50, 1.5, 1.0, 1.5, 0.05);
-                    sound(level, p, SoundEvents.BONE_MEAL_USE, 1.3f);
-                }
-                case PSYCHIC -> {
-                    Fx.shockwave(level, c, 5, Fx.PSY);
-                    level.sendParticles(ParticleTypes.END_ROD, c.x, c.y + 1, c.z, 40, 0.5, 0.8, 0.5, 0.15);
-                    sound(level, p, SoundEvents.EVOKER_CAST_SPELL, 1f);
-                }
-            }
+            sound(level, p, powerSound(power), 1f);
         });
     }
 
     private static void lostAnimation(ServerLevel level, ServerPlayer p, Power power) {
-        final int duration = 30;
-        final ParticleOptions pt = powerParticle(power);
+        SpellFx.follow(level, FxType.UNLOCK, p, -(power.ordinal() + 1));
         sound(level, p, SoundEvents.BEACON_DEACTIVATE, 0.8f);
-
-        for (int i = 0; i < duration; i++) {
-            final int k = i;
-            WorldEffects.later(level, k, () -> {
-                if (!p.isAlive())
-                    return;
-                Vec3 b = p.position();
-                double t = k / (double) duration;
-                double h = 2.6 * (1 - t) + 0.2;
-                Fx.spiral(level, b, 0.5 + 1.5 * t, h, -k * 0.7, pt);
-                Fx.spiral(level, b, 0.5 + 1.5 * t, h, -k * 0.7 + Math.PI, ParticleTypes.SMOKE);
-                level.sendParticles(ParticleTypes.SOUL, b.x, b.y + 0.5 + t, b.z, 2, 0.4, 0.3, 0.4, 0.02);
-                if (k % 10 == 0)
-                    sound(level, p, SoundEvents.ZOMBIE_VILLAGER_CURE, 0.5f + (float) t * 0.3f);
-            });
-        }
-
-        WorldEffects.later(level, duration, () -> {
-            Vec3 c = p.position();
-            sound(level, p, SoundEvents.GLASS_BREAK, 0.7f);
-            level.sendParticles(ParticleTypes.LARGE_SMOKE, c.x, c.y + 1, c.z, 30, 0.6, 0.8, 0.6, 0.03);
-            level.sendParticles(ParticleTypes.SOUL, c.x, c.y + 1, c.z, 20, 0.5, 0.8, 0.5, 0.06);
-            level.sendParticles(pt, c.x, c.y + 0.5, c.z, 40, 0.8, 0.5, 0.8, 0.15);
+        WorldEffects.later(level, 40, () -> {
+            if (p.isAlive())
+                sound(level, p, SoundEvents.GLASS_BREAK, 0.7f);
         });
     }
 
@@ -516,33 +415,24 @@ public final class Abilities {
         sound(level, p, SoundEvents.FIRECHARGE_USE, 1f);
         sound(level, p, SoundEvents.BLAZE_SHOOT, 0.9f);
         Vec3 o = origin(p), d = p.getLookAngle();
-        Fx.stream(level, o, d, 7, ParticleTypes.FLAME, 0.35);
-        Fx.stream(level, o, d, 7, ParticleTypes.SMALL_FLAME, 0.2);
-        Fx.stream(level, o, d, 7, ParticleTypes.LARGE_SMOKE, 0.1);
-        Fx.helix(level, o, d, 7, 0.7, 3, Fx.EMBER);
+        BlockHitResult hit = WorldEffects.rayBlock(p, 7, false);
+        double reach = hit != null ? hit.getLocation().distanceTo(o) : 7;
+        SpellFx.play(level, FxType.FIRE_BREATH, o, d, (float) reach);
         for (LivingEntity e : cone(p, 7, 0.8)) {
             hurt(level, p, e, 4f);
             ignite(e, 100);
         }
-        BlockHitResult hit = WorldEffects.rayBlock(p, 7, false);
-        if (hit != null) {
+        if (hit != null)
             WorldEffects.igniteAt(level, hit.getBlockPos(), hit.getDirection(), p);
-            Fx.burst(level, hit.getLocation(), ParticleTypes.FLAME, 15, 0.08);
-            Fx.burst(level, hit.getLocation(), ParticleTypes.LAVA, 6, 0.1);
-        }
         return true;
     }
 
     private static boolean fireNova(ServerLevel level, ServerPlayer p) {
         sound(level, p, SoundEvents.FIRECHARGE_USE, 0.6f);
         sound(level, p, SoundEvents.DRAGON_FIREBALL_EXPLODE, 1f);
-        Vec3 c = p.position().add(0, 0.2, 0);
-        Fx.shockwave(level, c, 5, ParticleTypes.FLAME);
-        Fx.shockwave(level, c.add(0, 0.1, 0), 5, Fx.EMBER);
-        level.sendParticles(ParticleTypes.LAVA, p.getX(), p.getY() + 1, p.getZ(), 25, 2, 0.5, 2, 0.1);
-        level.sendParticles(ParticleTypes.LARGE_SMOKE, p.getX(), p.getY() + 1, p.getZ(), 20, 1.5, 0.5, 1.5, 0.05);
+        SpellFx.at(level, FxType.FIRE_NOVA, p.position(), (float) SpellShapes.FIRE_NOVA_RADIUS);
         WorldEffects.scatterFire(level, p.blockPosition(), 4, 0.25, p);
-        for (LivingEntity e : around(p, 5)) {
+        for (LivingEntity e : around(p, SpellShapes.FIRE_NOVA_RADIUS)) {
             hurt(level, p, e, 5f);
             ignite(e, 120);
             shove(e, away(p, e), 0.8, 0.3);
@@ -554,22 +444,18 @@ public final class Abilities {
         sound(level, p, SoundEvents.GENERIC_SPLASH, 1f);
         sound(level, p, SoundEvents.BUBBLE_COLUMN_UPWARDS_AMBIENT, 1.2f);
         Vec3 o = origin(p), d = p.getLookAngle();
-        Fx.stream(level, o, d, 9, ParticleTypes.SPLASH, 0.5);
-        Fx.stream(level, o, d, 9, ParticleTypes.FALLING_WATER, 0.3);
-        Fx.helix(level, o, d, 9, 0.5, 4, Fx.AQUA);
+        BlockHitResult hit = WorldEffects.rayBlock(p, 9, true);
+        double reach = hit != null ? hit.getLocation().distanceTo(o) : 9;
+        SpellFx.play(level, FxType.WATER_JET, o, d, (float) (hit != null ? reach : -reach));
         for (LivingEntity e : cone(p, 9, 0.9)) {
             hurt(level, p, e, 3f);
             e.clearFire();
             shove(e, p.getLookAngle(), 1.0, 0.2);
         }
-        BlockHitResult hit = WorldEffects.rayBlock(p, 9, true);
-        double reach = hit != null ? hit.getLocation().distanceTo(o) : 9;
         for (double t = 1; t <= reach; t += 1.5)
             WorldEffects.quench(level, o.add(d.scale(t)), 1);
-        if (hit != null) {
+        if (hit != null)
             WorldEffects.quench(level, hit.getLocation(), 2);
-            Fx.burst(level, hit.getLocation(), ParticleTypes.SPLASH, 25, 0.2);
-        }
         return true;
     }
 
@@ -577,34 +463,22 @@ public final class Abilities {
         sound(level, p, SoundEvents.GENERIC_SPLASH, 0.8f);
         p.heal(8f);
         p.clearFire();
-        for (LivingEntity e : around(p, 4)) {
+        for (LivingEntity e : around(p, SpellShapes.TIDAL_RADIUS)) {
             hurt(level, p, e, 3f);
             e.clearFire();
             shove(e, away(p, e), 0.6, 0.2);
         }
         p.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 100, 1));
         WorldEffects.quench(level, p.position(), 3);
-        Fx.shockwave(level, p.position().add(0, 0.2, 0), 3, Fx.AQUA);
-        for (int i = 0; i < 14; i++) {
-            final int k = i;
-            WorldEffects.later(level, k, () -> {
-                Fx.spiral(level, p.position(), 1.0, 2.2, k * 0.7, Fx.AQUA);
-                Fx.spiral(level, p.position(), 0.7, 2.2, k * 0.7 + Math.PI, ParticleTypes.BUBBLE_POP);
-            });
-        }
-        level.sendParticles(ParticleTypes.SPLASH, p.getX(), p.getY() + 1, p.getZ(), 60, 0.6, 0.8, 0.6, 0.1);
+        SpellFx.follow(level, FxType.TIDAL_HEAL, p, (float) SpellShapes.TIDAL_RADIUS);
         return true;
     }
 
     private static boolean airGust(ServerLevel level, ServerPlayer p) {
-        sound(level, p, SoundEvents.PHANTOM_SWOOP, 1.2f);
+        sound(level, p, SoundEvents.BREEZE_WHIRL, 1.3f);
+        sound(level, p, SoundEvents.WIND_CHARGE_BURST.value(), 0.6f);
         Vec3 o = origin(p), d = p.getLookAngle();
-        Fx.stream(level, o, d, 8, ParticleTypes.CLOUD, 0.5);
-        Fx.helix(level, o, d, 8, 0.8, 3, ParticleTypes.CLOUD);
-        for (int t = 2; t <= 8; t += 3) {
-            level.sendParticles(ParticleTypes.GUST_EMITTER_SMALL, o.x + d.x * t, o.y + d.y * t, o.z + d.z * t, 1, 0, 0,
-                    0, 0);
-        }
+        SpellFx.play(level, FxType.AIR_GUST, o, d, 8);
         for (LivingEntity e : cone(p, 8, 0.6)) {
             hurt(level, p, e, 2f);
             shove(e, p.getLookAngle(), 1.3, 0.35);
@@ -613,14 +487,12 @@ public final class Abilities {
     }
 
     private static boolean airLaunch(ServerLevel level, ServerPlayer p) {
-        sound(level, p, SoundEvents.PHANTOM_SWOOP, 0.8f);
         sound(level, p, SoundEvents.WIND_CHARGE_BURST.value(), 1f);
+        SpellFx.at(level, FxType.AIR_LAUNCH, p.position(), 3);
         p.setDeltaMovement(p.getLookAngle().scale(1.2).add(0, 0.7, 0));
         p.hurtMarked = true;
         p.fallDistance = 0;
         WorldEffects.startGlide(p, 100);
-        Fx.shockwave(level, p.position().add(0, 0.1, 0), 3, ParticleTypes.CLOUD);
-        level.sendParticles(ParticleTypes.GUST_EMITTER_LARGE, p.getX(), p.getY() + 0.2, p.getZ(), 1, 0, 0, 0, 0);
         return true;
     }
 
@@ -634,16 +506,12 @@ public final class Abilities {
         sound(level, p, SoundEvents.STONE_BREAK, 0.8f);
 
         Set<LivingEntity> hit = new HashSet<>();
-        BlockParticleOption dustPillar = new BlockParticleOption(ParticleTypes.DUST_PILLAR,
-                Blocks.STONE.defaultBlockState());
         for (int i = 2; i <= 11; i++) {
             final int step = i;
             WorldEffects.later(level, i - 2, () -> {
                 BlockPos ground = WorldEffects.findGround(level, BlockPos.containing(start.add(dir.scale(step))));
                 if (ground == null)
                     return;
-                level.sendParticles(dustPillar, ground.getX() + 0.5, ground.getY() + 0.2, ground.getZ() + 0.5, 30, 0.4,
-                        0.2, 0.4, 0.15);
                 AABB box = new AABB(ground).inflate(0.8, 1.5, 0.8);
                 for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, box, e -> e != p && e.isAlive())) {
                     if (hit.add(e)) {
@@ -651,7 +519,9 @@ public final class Abilities {
                         shove(e, Vec3.ZERO, 0, 0.6);
                     }
                 }
-                WorldEffects.pillar(level, ground, 2 + level.random.nextInt(3), 120, p);
+                int placed = WorldEffects.pillar(level, ground, 2 + level.random.nextInt(3), 120, p);
+                if (placed > 0)
+                    SpellFx.at(level, FxType.ROCK_SPIKE, Vec3.atBottomCenterOf(ground), placed);
             });
         }
         return true;
@@ -662,23 +532,18 @@ public final class Abilities {
         p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 200, 1));
         p.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 200, 1));
         p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 200, 0));
-        BlockParticleOption dustPillar = new BlockParticleOption(ParticleTypes.DUST_PILLAR,
-                Blocks.STONE.defaultBlockState());
-        level.sendParticles(dustPillar, p.getX(), p.getY() + 0.2, p.getZ(), 60, 0.6, 0.3, 0.6, 0.2);
+        SpellFx.follow(level, FxType.STONE_SKIN, p, 200);
 
-        Vec3 look = p.getLookAngle();
-        Vec3 flat = new Vec3(look.x, 0, look.z);
-        if (flat.lengthSqr() > 1.0E-4) {
-            Vec3 dir = flat.normalize();
-            Vec3 side = new Vec3(-dir.z, 0, dir.x);
-            Vec3 center = p.position().add(dir.scale(3));
-            for (int w = -2; w <= 2; w++) {
-                BlockPos ground = WorldEffects.findGround(level, BlockPos.containing(center.add(side.scale(w))));
-                if (ground == null)
-                    continue;
-                final BlockPos g = ground;
-                WorldEffects.later(level, Math.abs(w) * 2, () -> WorldEffects.pillar(level, g, 3, 160, p));
-            }
+        for (SpellShapes.WallPoint wp : SpellShapes.wallPoints(p.position(), p.getLookAngle())) {
+            BlockPos ground = WorldEffects.findGround(level, BlockPos.containing(wp.pos()));
+            if (ground == null)
+                continue;
+            final BlockPos g = ground;
+            WorldEffects.later(level, Math.abs(wp.w()) * 2, () -> {
+                int placed = WorldEffects.pillar(level, g, SpellShapes.WALL_HEIGHT, 160, p);
+                if (placed > 0)
+                    SpellFx.at(level, FxType.ROCK_SPIKE, Vec3.atBottomCenterOf(g), placed);
+            });
         }
         return true;
     }
@@ -688,20 +553,14 @@ public final class Abilities {
         if (targets.isEmpty())
             return false;
         sound(level, p, SoundEvents.BONE_MEAL_USE, 1f);
-        Vec3 o = origin(p), d = p.getLookAngle();
-        Fx.stream(level, o, d, 10, ParticleTypes.SPORE_BLOSSOM_AIR, 0.15);
-        Fx.helix(level, o, d, 10, 0.6, 4, Fx.LEAF);
+        Vec3 o = origin(p);
         for (LivingEntity e : targets) {
             hurt(level, p, e, 2f);
             e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 4));
             e.addEffect(new MobEffectInstance(MobEffects.POISON, 60, 0));
-            for (int i = 0; i < 12; i++) {
-                final int k = i;
-                WorldEffects.later(level, k, () -> {
-                    Fx.spiral(level, e.position(), 0.7, e.getBbHeight(), k * 0.8, Fx.LEAF);
-                    Fx.spiral(level, e.position(), 0.7, e.getBbHeight(), k * 0.8 + Math.PI, ParticleTypes.COMPOSTER);
-                });
-            }
+            Vec3 to = e.position().add(0, e.getBbHeight() * 0.5, 0).subtract(o);
+            SpellFx.play(level, FxType.VINE_LASH, o, to, (float) to.length());
+            SpellFx.follow(level, FxType.VINE_WRAP, e, 70);
         }
         return true;
     }
@@ -710,27 +569,25 @@ public final class Abilities {
         sound(level, p, SoundEvents.BONE_MEAL_USE, 1f);
         p.heal(6f);
         p.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 100, 0));
-        for (LivingEntity e : around(p, 4)) {
+        for (LivingEntity e : around(p, SpellShapes.BLOOM_RADIUS)) {
             hurt(level, p, e, 2f);
             e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 2));
         }
         RandomSource rnd = level.random;
+        int br = (int) SpellShapes.BLOOM_RADIUS;
         for (int i = 0; i < 10; i++) {
-            BlockPos pos = p.blockPosition().offset(rnd.nextInt(9) - 4, rnd.nextInt(3) - 1, rnd.nextInt(9) - 4);
+            BlockPos pos = p.blockPosition().offset(rnd.nextInt(2 * br + 1) - br, rnd.nextInt(3) - 1,
+                    rnd.nextInt(2 * br + 1) - br);
             BoneMealItem.applyBonemeal(new ItemStack(Items.BONE_MEAL), level, pos, p);
         }
-        Fx.shockwave(level, p.position().add(0, 0.2, 0), 4, Fx.LEAF);
-        level.sendParticles(ParticleTypes.CHERRY_LEAVES, p.getX(), p.getY() + 2, p.getZ(), 30, 2, 1, 2, 0.02);
-        level.sendParticles(ParticleTypes.HAPPY_VILLAGER, p.getX(), p.getY() + 1, p.getZ(), 40, 2, 0.8, 2, 0.05);
+        SpellFx.follow(level, FxType.BLOOM, p, (float) SpellShapes.BLOOM_RADIUS);
         return true;
     }
 
     private static boolean chaosBlast(ServerLevel level, ServerPlayer p) {
         sound(level, p, SoundEvents.EVOKER_CAST_SPELL, 1f);
         Vec3 o = origin(p), d = p.getLookAngle();
-        Fx.helix(level, o, d, 9, 0.7, 5, Fx.PSY);
-        Fx.stream(level, o, d, 9, ParticleTypes.REVERSE_PORTAL, 0.4);
-        line(level, o, d, 9, ParticleTypes.WITCH, 1, 0.2);
+        SpellFx.play(level, FxType.CHAOS_BLAST, o, d, 9);
         for (LivingEntity e : cone(p, 9, 0.5)) {
             hurt(level, p, e, 4f);
             shove(e, p.getLookAngle(), 1.6, 0.4);
@@ -748,24 +605,19 @@ public final class Abilities {
         final Vec3 floor = center.subtract(0, 0.5, 0);
 
         sound(level, p, SoundEvents.EVOKER_CAST_SPELL, 0.7f);
+        SpellFx.at(level, FxType.HEX, floor, HEX_TICKS);
 
         for (int i = 0; i < HEX_TICKS; i++) {
             final int k = i;
             WorldEffects.later(level, k, () -> {
-                double t = (k % 12) / 12.0;
-                Fx.spiral(level, floor, 3.0 - 2.5 * t, 2.0, k * 0.8, Fx.PSY);
-                Fx.spiral(level, floor, 3.0 - 2.5 * t, 2.0, k * 0.8 + Math.PI, ParticleTypes.REVERSE_PORTAL);
                 if (k % 4 == 0)
                     sound(level, p, SoundEvents.PORTAL_AMBIENT, 1.5f);
-
                 List<LivingEntity> inRange = level.getEntitiesOfClass(LivingEntity.class,
                         new AABB(center, center).inflate(5),
                         e -> e != p && e.isAlive() && !e.isSpectator());
-
                 for (LivingEntity e : inRange) {
                     if (e.getType().is(Tags.EntityTypes.BOSSES))
                         continue;
-
                     Vec3 toCenter = center.subtract(e.getBoundingBox().getCenter());
                     e.setDeltaMovement(toCenter.scale(0.2));
                     e.hurtMarked = true;
@@ -774,25 +626,150 @@ public final class Abilities {
         }
 
         WorldEffects.later(level, HEX_TICKS, () -> {
-            Fx.shockwave(level, floor.add(0, 0.2, 0), 4, Fx.PSY);
-            level.sendParticles(ParticleTypes.END_ROD, center.x, center.y, center.z, 30, 0.4, 0.4, 0.4, 0.2);
-            level.sendParticles(ParticleTypes.FLASH, center.x, center.y, center.z, 1, 0, 0, 0, 0);
             sound(level, p, SoundEvents.GENERIC_EXPLODE.value(), 1.4f);
-
             List<LivingEntity> inCenter = level.getEntitiesOfClass(LivingEntity.class,
                     new AABB(center, center).inflate(HEX_DAMAGE_RADIUS),
                     e -> e != p && e.isAlive() && !e.isSpectator()
                             && e.getBoundingBox().getCenter().distanceToSqr(center) <= HEX_DAMAGE_RADIUS
                                     * HEX_DAMAGE_RADIUS);
-
             for (LivingEntity e : inCenter) {
                 hurt(level, p, e, 5f);
                 e.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 100, 1));
                 e.addEffect(new MobEffectInstance(MobEffects.GLOWING, 100, 0));
-                level.sendParticles(ParticleTypes.END_ROD, e.getX(), e.getY() + e.getBbHeight() / 2,
-                        e.getZ(), 10, 0.3, 0.3, 0.3, 0.1);
             }
         });
+        return true;
+    }
+
+    private static boolean frostRay(ServerLevel level, ServerPlayer p) {
+        sound(level, p, SoundEvents.PLAYER_HURT_FREEZE, 1.2f);
+        sound(level, p, SoundEvents.GLASS_BREAK, 1.6f);
+        Vec3 o = origin(p), d = p.getLookAngle();
+        BlockHitResult hit = WorldEffects.rayBlock(p, 9, true);
+        double reach = hit != null ? hit.getLocation().distanceTo(o) : 9;
+        SpellFx.play(level, FxType.FROST_RAY, o, d, (float) (hit != null ? reach : -reach));
+        for (LivingEntity e : cone(p, 9, 0.9)) {
+            hurt(level, p, e, 3f);
+            e.clearFire();
+            e.setTicksFrozen(e.getTicksRequiredToFreeze() + 100);
+            e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 3));
+        }
+        for (double t = 1; t <= reach; t += 1.5)
+            WorldEffects.freeze(level, o.add(d.scale(t)), 1);
+        if (hit != null)
+            WorldEffects.freeze(level, hit.getLocation(), 2);
+        return true;
+    }
+
+    private static boolean iceBridge(ServerLevel level, ServerPlayer p) {
+        Vec3 look = p.getLookAngle();
+        Vec3 flat = new Vec3(look.x, 0, look.z);
+        if (flat.lengthSqr() < 1.0E-4)
+            return false;
+        final Vec3 dir = flat.normalize();
+        final BlockPos base = p.blockPosition().below();
+        sound(level, p, SoundEvents.GLASS_BREAK, 1.4f);
+        SpellFx.play(level, FxType.ICE_BRIDGE, p.position(), dir, 11);
+        for (BridgeShape.Cell cell : BridgeShape.cells(base, dir)) {
+            final BlockPos pos = cell.pos();
+            final int step = cell.step();
+            WorldEffects.later(level, step, () -> WorldEffects.iceAt(level, pos, 160 + step * 4, p));
+        }
+        return true;
+    }
+
+    private static boolean chainLightning(ServerLevel level, ServerPlayer p) {
+        LivingEntity cur = null;
+        for (LivingEntity e : cone(p, 14, 0.92))
+            if (cur == null || e.distanceToSqr(p) < cur.distanceToSqr(p))
+                cur = e;
+        if (cur == null)
+            return false;
+
+        sound(level, p, SoundEvents.LIGHTNING_BOLT_IMPACT, 1.5f);
+        final Set<LivingEntity> hit = new HashSet<>();
+        Vec3 from = origin(p);
+        float dmg = 6f;
+        for (int i = 0; i < 5 && cur != null; i++) {
+            final LivingEntity target = cur;
+            Vec3 to = target.position().add(0, target.getBbHeight() * 0.5, 0);
+            Vec3 seg = to.subtract(from);
+            SpellFx.play(level, FxType.LIGHTNING_ARC, from, seg, (float) seg.length());
+            hit.add(target);
+            hurt(level, p, target, dmg);
+            target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 30, 3));
+            dmg = Math.max(2f, dmg - 1f);
+            from = to;
+
+            cur = null;
+            double best = 36;
+            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, target.getBoundingBox().inflate(6),
+                    e -> e != p && e.isAlive() && !e.isSpectator() && !hit.contains(e))) {
+                double d = e.distanceToSqr(target);
+                if (d < best) {
+                    best = d;
+                    cur = e;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static boolean blink(ServerLevel level, ServerPlayer p) {
+        Vec3 start = p.position();
+        Vec3 look = p.getLookAngle();
+        BlockHitResult hit = WorldEffects.rayBlock(p, 12, false);
+        double max = hit != null ? Math.max(0, hit.getLocation().distanceTo(p.getEyePosition()) - 0.6) : 12;
+        Vec3 dest = null;
+        for (double d = max; d >= 2; d -= 0.5) {
+            Vec3 target = start.add(look.scale(d));
+            if (level.noCollision(p, p.getBoundingBox().move(target.subtract(start)))) {
+                dest = target;
+                break;
+            }
+        }
+        if (dest == null)
+            return false;
+
+        sound(level, p, SoundEvents.LIGHTNING_BOLT_IMPACT, 1.6f);
+        SpellFx.play(level, FxType.LIGHTNING_BLINK, start, dest.subtract(start), (float) dest.distanceTo(start));
+        p.connection.teleport(dest.x, dest.y, dest.z, p.getYRot(), p.getXRot());
+        p.fallDistance = 0;
+        sound(level, p, SoundEvents.ENDERMAN_TELEPORT, 1.5f);
+        for (LivingEntity e : around(p, 2.5)) {
+            hurt(level, p, e, 4f);
+            shove(e, away(p, e), 0.5, 0.2);
+        }
+        return true;
+    }
+
+    private static boolean flash(ServerLevel level, ServerPlayer p) {
+        sound(level, p, SoundEvents.BEACON_ACTIVATE, 1.8f);
+        sound(level, p, SoundEvents.FIREWORK_ROCKET_BLAST, 1.2f);
+        SpellFx.play(level, FxType.FLASH, origin(p), p.getLookAngle(), 9);
+        for (LivingEntity e : cone(p, 9, 0.5)) {
+            if (e instanceof TamableAnimal t && t.isOwnedBy(p))
+                continue;
+            hurt(level, p, e, e.getType().is(EntityTypeTags.UNDEAD) ? 6f : 2f);
+            e.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 100, 0));
+            e.addEffect(new MobEffectInstance(MobEffects.GLOWING, 140, 0));
+        }
+        return true;
+    }
+
+    private static boolean shadowVeil(ServerLevel level, ServerPlayer p) {
+        sound(level, p, SoundEvents.ENDERMAN_TELEPORT, 0.7f);
+        sound(level, p, SoundEvents.AMETHYST_BLOCK_CHIME, 1.4f);
+        p.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 200, 0, false, false));
+        p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 200, 0, false, false));
+        for (LivingEntity e : around(p, SpellShapes.VEIL_RADIUS)) {
+            boolean ally = e instanceof Player || (e instanceof TamableAnimal t && t.isOwnedBy(p));
+            if (!ally)
+                continue;
+            e.heal(6f);
+            e.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 100, 0));
+        }
+        SpellFx.follow(level, FxType.SHADOW_VEIL, p, (float) SpellShapes.VEIL_RADIUS);
         return true;
     }
 
@@ -836,14 +813,6 @@ public final class Abilities {
         e.setRemainingFireTicks(Math.max(e.getRemainingFireTicks(), ticks));
     }
 
-    private static void line(ServerLevel level, Vec3 from, Vec3 dir, double length,
-            ParticleOptions particle, int count, double spread) {
-        for (double t = 1; t <= length; t += 0.5) {
-            Vec3 pos = from.add(dir.scale(t));
-            level.sendParticles(particle, pos.x, pos.y, pos.z, count, spread, spread, spread, 0.02);
-        }
-    }
-
     private static void sound(ServerLevel level, ServerPlayer p, SoundEvent sound, float pitch) {
         level.playSound(null, p.getX(), p.getY(), p.getZ(), sound, SoundSource.PLAYERS, 1.0f, pitch);
     }
@@ -867,74 +836,34 @@ public final class Abilities {
     }
 
     private static void allPowersAnimation(ServerPlayer p) {
-        final int duration = ALL_ANIM_TICKS;
-        final Power[] all = Power.values();
-        final ServerLevel start = p.serverLevel();
-        sound(start, p, SoundEvents.BEACON_ACTIVATE, 0.6f);
-        sound(start, p, SoundEvents.END_PORTAL_SPAWN, 1.6f);
+        final ServerLevel level = p.serverLevel();
+        SpellFx.follow(level, FxType.ALL_POWERS, p, 0);
+        sound(level, p, SoundEvents.BEACON_ACTIVATE, 0.6f);
+        sound(level, p, SoundEvents.END_PORTAL_SPAWN, 1.6f);
 
-        for (int i = 0; i < duration; i++) {
+        for (int i = 0; i < ALL_ANIM_TICKS; i += 5) {
             final int k = i;
-            WorldEffects.later(start, k, () -> {
-                if (!p.isAlive())
-                    return;
-                ServerLevel level = p.serverLevel();
-                Vec3 b = p.position();
-                double t = k / (double) duration;
-                double rot = k * 0.8;
-
-                for (int j = 0; j < all.length; j++) {
-                    double phase = rot + j * Math.PI * 2 / all.length;
-                    ParticleOptions pt = powerParticle(all[j]);
-
-                    Fx.spiral(level, b, 3.0 * (1 - t) + 0.5, 2.8, phase, pt);
-
-                    double ang = phase * 1.5;
-                    double r = 2.2 * (1 - t * 0.6);
-                    level.sendParticles(pt, b.x + Math.cos(ang) * r, b.y + 1 + Math.sin(k * 0.2 + j) * 0.8,
-                            b.z + Math.sin(ang) * r, 2, 0.05, 0.05, 0.05, 0);
-                }
-
-                if (k % 4 == 0)
-                    Fx.ring(level, b.add(0, 0.1, 0), 0.5 + 3.5 * t, powerParticle(all[(k / 4) % all.length]));
-
-                level.sendParticles(ParticleTypes.END_ROD, b.x, b.y + 0.2, b.z, 1 + (int) (4 * t), 0.15, 0.1, 0.15,
-                        0.08);
-                level.sendParticles(ParticleTypes.REVERSE_PORTAL, b.x, b.y + 1, b.z, 3, 1.0, 0.8, 1.0, 0.05);
-
-                if (k % 5 == 0)
-                    sound(level, p, SoundEvents.AMETHYST_BLOCK_CHIME, 0.6f + (float) t * 1.4f);
+            WorldEffects.later(level, k, () -> {
+                if (p.isAlive())
+                    sound(level, p, SoundEvents.AMETHYST_BLOCK_CHIME, 0.6f + (float) k / ALL_ANIM_TICKS * 1.4f);
             });
         }
 
-        WorldEffects.later(start, duration, () -> {
+        WorldEffects.later(level, ALL_ANIM_TICKS, () -> {
             if (!p.isAlive())
                 return;
-            ServerLevel level = p.serverLevel();
-            Vec3 c = p.position().add(0, 0.2, 0);
-
-            level.sendParticles(ParticleTypes.FLASH, c.x, c.y + 1, c.z, 1, 0, 0, 0, 0);
-            level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y + 1, c.z, 1, 0, 0, 0, 0);
-            level.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, c.x, c.y + 1, c.z, 150, 0.6, 1.0, 0.6, 0.5);
-            level.sendParticles(ParticleTypes.END_ROD, c.x, c.y + 0.5, c.z, 80, 0.3, 0.2, 0.3, 0.35);
-
-            for (int j = 0; j < all.length; j++) {
-                final ParticleOptions pt = powerParticle(all[j]);
-                final Vec3 at = c.add(0, 0.1 * j, 0);
-                WorldEffects.later(level, j * 2, () -> Fx.shockwave(level, at, 8, pt));
-            }
-
-            sound(level, p, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0f);
-            sound(level, p, SoundEvents.ENDER_DRAGON_GROWL, 1.2f);
-            sound(level, p, SoundEvents.TOTEM_USE, 1.0f);
-            sound(level, p, SoundEvents.LIGHTNING_BOLT_THUNDER, 0.8f);
+            ServerLevel lv = p.serverLevel();
+            sound(lv, p, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0f);
+            sound(lv, p, SoundEvents.ENDER_DRAGON_GROWL, 1.2f);
+            sound(lv, p, SoundEvents.TOTEM_USE, 1.0f);
+            sound(lv, p, SoundEvents.LIGHTNING_BOLT_THUNDER, 0.8f);
 
             p.connection.send(new ClientboundSetTitlesAnimationPacket(5, 40, 15));
             p.connection.send(new ClientboundSetTitleTextPacket(
                     Component.translatable("title.vaeltrix.all_unlocked")));
             p.connection.send(new ClientboundSetSubtitleTextPacket(
                     Component.translatable("subtitle.vaeltrix.all_unlocked")));
-            level.getServer().getPlayerList().broadcastSystemMessage(
+            lv.getServer().getPlayerList().broadcastSystemMessage(
                     Component.translatable("msg.vaeltrix.all_unlocked_broadcast", p.getDisplayName()), false);
         });
     }

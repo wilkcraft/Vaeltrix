@@ -28,7 +28,8 @@ public class RadialScreen extends Screen {
     private static final int INNER = 46;
     private static final int OUTER = 100;
     private static final int POP = 12;
-    private static final double HALF_SPAN = 27;
+    static final double STEP = 360.0 / Power.values().length;
+    private static final double HALF_SPAN = STEP / 2 - 3;
 
     private final float[] hover = new float[Power.values().length];
     private final float[] prevHover = new float[Power.values().length];
@@ -48,12 +49,11 @@ public class RadialScreen extends Screen {
         lastY = height / 2.0;
         age = 0;
         icons = new ItemStack[] {
-                new ItemStack(Items.BLAZE_POWDER),
-                new ItemStack(Items.WATER_BUCKET),
-                new ItemStack(Items.FEATHER),
-                new ItemStack(Items.COBBLESTONE),
-                new ItemStack(Items.OAK_SAPLING),
-                new ItemStack(Items.ENDER_EYE)
+                new ItemStack(Items.BLAZE_POWDER), new ItemStack(Items.WATER_BUCKET),
+                new ItemStack(Items.FEATHER), new ItemStack(Items.COBBLESTONE),
+                new ItemStack(Items.OAK_SAPLING), new ItemStack(Items.ENDER_EYE),
+                new ItemStack(Items.PACKED_ICE), new ItemStack(Items.LIGHTNING_ROD),
+                new ItemStack(Items.AMETHYST_SHARD)
         };
         lockIcon = new ItemStack(Items.BARRIER);
     }
@@ -119,7 +119,7 @@ public class RadialScreen extends Screen {
 
         for (int i = 0; i < all.length; i++) {
             float h = Mth.lerp(pt, prevHover[i], hover[i]);
-            double center = -90 + i * 60;
+            double center = -90 + i * STEP;
             boolean locked = !ClientPowerState.isUnlocked(i);
             int c = locked ? 0x4A4A4F : all[i].color;
             boolean isCurrent = all[i] == current;
@@ -147,7 +147,7 @@ public class RadialScreen extends Screen {
                 int ty = (int) (cy + Math.sin(mid) * rr);
                 g.renderItem(locked ? lockIcon : icons[i], tx - 8, ty - 15);
                 int textColor = locked ? 0x808080 : (i == hovered ? 0xFFFFFF : 0xE0E0E0);
-                g.drawCenteredString(font, all[i].plainName(), tx, ty + 4, textColor);
+                textScaled(g, all[i].plainName(), tx, ty + 4, 0.8f, textColor);
             }
         }
 
@@ -185,10 +185,10 @@ public class RadialScreen extends Screen {
         if (dist < INNER || dist > OUTER + POP)
             return -1;
         double angle = Math.toDegrees(Math.atan2(dy, dx));
-        double a = (angle + 120) % 360;
+        double a = (angle + 90 + STEP / 2) % 360;
         if (a < 0)
             a += 360;
-        int idx = (int) (a / 60);
+        int idx = (int) (a / STEP);
         return ClientPowerState.isUnlocked(idx) ? idx : -1;
     }
 

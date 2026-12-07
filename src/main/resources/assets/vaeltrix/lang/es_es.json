@@ -1,5 +1,6 @@
 {
   "key.categories.vaeltrix": "Vaeltrix",
+  "itemGroup.vaeltrix": "Vaeltrix",
   "key.vaeltrix.menu": "Menú de poderes",
   "key.vaeltrix.primary": "Habilidad primaria",
 
@@ -22,6 +23,21 @@
   "ability.vaeltrix.plant.secondary": "Floración",
   "ability.vaeltrix.psychic.primary": "Explosión del caos",
   "ability.vaeltrix.psychic.secondary": "Hechizo",
+  "power.vaeltrix.ice": "Hielo",
+  "power.vaeltrix.lightning": "Rayo",
+  "power.vaeltrix.shadow": "Sombra y luz",
+  "ability.vaeltrix.ice.primary": "Rayo helado",
+  "ability.vaeltrix.ice.secondary": "Puente de hielo",
+  "ability.vaeltrix.lightning.primary": "Rayo en cadena",
+  "ability.vaeltrix.lightning.secondary": "Salto relámpago",
+  "ability.vaeltrix.shadow.primary": "Destello",
+  "ability.vaeltrix.shadow.secondary": "Velo de sombra",
+  "item.vaeltrix.essence_ice": "Esencia de hielo",
+  "item.vaeltrix.core_ice": "Núcleo de hielo",
+  "item.vaeltrix.essence_lightning": "Esencia de rayo",
+  "item.vaeltrix.core_lightning": "Núcleo de rayo",
+  "item.vaeltrix.essence_shadow": "Esencia de sombra y luz",
+  "item.vaeltrix.core_shadow": "Núcleo de sombra y luz",
 
   "msg.vaeltrix.selected": "Poder: %s",
   "msg.vaeltrix.cooldown": "Aún en enfriamiento",

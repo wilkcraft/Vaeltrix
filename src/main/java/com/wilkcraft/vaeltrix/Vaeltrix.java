@@ -5,6 +5,7 @@ import com.wilkcraft.vaeltrix.data.Power;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -15,7 +16,7 @@ import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
@@ -34,7 +35,6 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.ModConfigSpec;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -92,18 +92,7 @@ public class Vaeltrix {
         ModAttachments.ATTACHMENTS.register(modBus);
         BLOCKS.register(modBus);
         ITEMS.register(modBus);
-        modBus.addListener(Vaeltrix::addToCreativeTab);
-    }
-
-    private static void addToCreativeTab(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey() == CreativeModeTabs.INGREDIENTS) {
-            for (Power p : Power.values()) {
-                event.accept(ESSENCE.get(p));
-                event.accept(CORE.get(p));
-            }
-            event.accept(RITUAL_ALTAR_ITEM);
-            event.accept(VOID_SHACKLE);
-        }
+        TABS.register(modBus);
     }
 
     public static class CoreItem extends Item {
@@ -123,6 +112,8 @@ public class Vaeltrix {
         public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
             ItemStack stack = player.getItemInHand(hand);
             if (!level.isClientSide && player instanceof ServerPlayer sp) {
+                if (Abilities.isChoosing(sp))
+                    return InteractionResultHolder.fail(stack);
                 Abilities.useCore(sp, power);
                 stack.consume(1, player);
             }
@@ -196,4 +187,21 @@ public class Vaeltrix {
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
     }
+
+    public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB,
+            MODID);
+
+    public static final java.util.function.Supplier<CreativeModeTab> MAIN_TAB = TABS.register("main",
+            () -> CreativeModeTab.builder()
+                    .title(Component.translatable("itemGroup.vaeltrix"))
+                    .icon(() -> new ItemStack(RITUAL_ALTAR_ITEM.get()))
+                    .displayItems((params, output) -> {
+                        for (Power p : Power.values()) {
+                            output.accept(ESSENCE.get(p).get());
+                            output.accept(CORE.get(p).get());
+                        }
+                        output.accept(RITUAL_ALTAR_ITEM.get());
+                        output.accept(VOID_SHACKLE.get());
+                    })
+                    .build());
 }
