@@ -3,6 +3,7 @@ package com.wilkcraft.vaeltrix.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.wilkcraft.vaeltrix.Vaeltrix;
 import com.wilkcraft.vaeltrix.ability.Abilities;
+import com.wilkcraft.vaeltrix.ability.SpellShapes;
 import com.wilkcraft.vaeltrix.client.fx.FxManager;
 import com.wilkcraft.vaeltrix.data.ClientPowerState;
 import com.wilkcraft.vaeltrix.net.ActionPayload;
@@ -15,8 +16,6 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -68,6 +67,7 @@ public final class ClientGameEvents {
                             mc.player.getLookAngle(), charged);
                     case FIRE -> showRadius(mc, FxManager.PreviewKind.NOVA, charged);
                     case WATER -> showRadius(mc, FxManager.PreviewKind.TIDE, charged);
+                    case AIR -> showRadius(mc, FxManager.PreviewKind.AIR, charged);
                     case PLANT -> showRadius(mc, FxManager.PreviewKind.BLOOM, charged);
                     case SHADOW -> showRadius(mc, FxManager.PreviewKind.VEIL, charged);
                     default -> {
@@ -139,20 +139,11 @@ public final class ClientGameEvents {
     }
 
     private static void showBlink(Minecraft mc, boolean charged) {
-        var p = mc.player;
-        Vec3 start = p.position(), look = p.getLookAngle(), eye = p.getEyePosition();
-        BlockHitResult hit = mc.level.clip(new ClipContext(eye, eye.add(look.scale(12)),
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
-        double max = hit.getType() == HitResult.Type.BLOCK
-                ? Math.max(0, hit.getLocation().distanceTo(eye) - 0.6)
-                : 12;
-        for (double d = max; d >= 2; d -= 0.5) {
-            Vec3 target = start.add(look.scale(d));
-            if (mc.level.noCollision(p, p.getBoundingBox().move(target.subtract(start)))) {
-                FxManager.preview(FxManager.PreviewKind.BLINK, target, target.subtract(start), charged);
-                return;
-            }
-        }
+        Vec3 dest = SpellShapes.blinkDest(mc.level, mc.player);
+        if (dest == null)
+            return;
+        FxManager.preview(FxManager.PreviewKind.BLINK, dest,
+                dest.subtract(mc.player.position()), charged);
     }
 
     private static void showBridge(Minecraft mc, boolean charged) {

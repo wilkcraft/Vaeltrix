@@ -134,6 +134,20 @@ public final class ServerEvents {
         event.getDrops().add(new ItemEntity(dead.level(), dead.getX(), dead.getY(), dead.getZ(), stack));
     }
 
+    @SubscribeEvent
+    public static void onLivingDestroyBlock(net.neoforged.neoforge.event.entity.living.LivingDestroyBlockEvent event) {
+        if (WorldEffects.isTemp(event.getEntity().level(), event.getPos()))
+            event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void onPiston(net.neoforged.neoforge.event.level.PistonEvent.Pre event) {
+        var helper = event.getStructureHelper();
+        if (helper != null && helper.resolve()
+                && helper.getToPush().stream().anyMatch(pos -> WorldEffects.isTemp(event.getLevel(), pos)))
+            event.setCanceled(true);
+    }
+
     private ServerEvents() {
     }
 

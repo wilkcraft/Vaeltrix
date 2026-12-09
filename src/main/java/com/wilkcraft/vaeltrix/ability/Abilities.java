@@ -717,17 +717,7 @@ public final class Abilities {
 
     private static boolean blink(ServerLevel level, ServerPlayer p) {
         Vec3 start = p.position();
-        Vec3 look = p.getLookAngle();
-        BlockHitResult hit = WorldEffects.rayBlock(p, 12, false);
-        double max = hit != null ? Math.max(0, hit.getLocation().distanceTo(p.getEyePosition()) - 0.6) : 12;
-        Vec3 dest = null;
-        for (double d = max; d >= 2; d -= 0.5) {
-            Vec3 target = start.add(look.scale(d));
-            if (level.noCollision(p, p.getBoundingBox().move(target.subtract(start)))) {
-                dest = target;
-                break;
-            }
-        }
+        Vec3 dest = SpellShapes.blinkDest(level, p);
         if (dest == null)
             return false;
 

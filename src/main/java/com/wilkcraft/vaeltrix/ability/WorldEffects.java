@@ -44,9 +44,11 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -244,7 +246,7 @@ public final class WorldEffects {
     return null;
   }
 
-  private record Temp(ServerLevel level, BlockPos pos, BlockState state, long expire) {
+  private record Temp(ServerLevel level, BlockPos pos, BlockState state, BlockState restore, long expire) {
   }
 
   public static final class TempData extends SavedData {
@@ -255,12 +257,16 @@ public final class WorldEffects {
           new SavedData.Factory<>(TempData::new, TempData::load, DataFixTypes.LEVEL), "vaeltrix_temp_blocks");
     }
 
+    private final Set<Long> water = new HashSet<>();
+
     private static TempData load(CompoundTag tag, HolderLookup.Provider registries) {
       TempData d = new TempData();
       ListTag list = tag.getList("blocks", Tag.TAG_COMPOUND);
       for (int i = 0; i < list.size(); i++) {
         CompoundTag e = list.getCompound(i);
         d.blocks.put(e.getLong("pos"), BuiltInRegistries.BLOCK.get(ResourceLocation.parse(e.getString("block"))));
+        if (e.getBoolean("water"))
+          d.water.add(e.getLong("pos"));
       }
       return d;
     }
@@ -272,18 +278,24 @@ public final class WorldEffects {
         CompoundTag e = new CompoundTag();
         e.putLong("pos", pos);
         e.putString("block", BuiltInRegistries.BLOCK.getKey(block).toString());
+        e.putBoolean("water", water.contains(pos));
         list.add(e);
       });
       tag.put("blocks", list);
       return tag;
     }
 
-    void add(BlockPos pos, Block block) {
+    void add(BlockPos pos, Block block, boolean wasWater) {
       blocks.put(pos.asLong(), block);
+      if (wasWater)
+        water.add(pos.asLong());
+      else
+        water.remove(pos.asLong());
       setDirty();
     }
 
     void remove(BlockPos pos) {
+      water.remove(pos.asLong());
       if (blocks.remove(pos.asLong()) != null)
         setDirty();
     }
@@ -304,18 +316,23 @@ public final class WorldEffects {
   public static boolean placeTemp(ServerLevel level, BlockPos pos, int lifeTicks, ServerPlayer owner,
       BlockState block) {
     BlockState cur = level.getBlockState(pos);
+    boolean water = block.is(Blocks.PACKED_ICE)
+        && ((cur.is(Blocks.WATER) && cur.getFluidState().isSource()) || cur.is(Blocks.FROSTED_ICE));
     boolean plant = isPlant(cur) && cur.getFluidState().isEmpty();
-    if (!cur.isAir() && !cur.canBeReplaced() && !plant)
-      return false;
-    if (cur.getFluidState().isSource())
-      return false;
+    if (!water) {
+      if (!cur.isAir() && !cur.canBeReplaced() && !plant)
+        return false;
+      if (cur.getFluidState().isSource())
+        return false;
+    }
     if (!pushEntitiesAway(level, pos, owner))
       return false;
     if (plant)
       clearPlant(level, pos, cur);
     level.setBlock(pos, block, Block.UPDATE_ALL);
-    TEMP_BLOCKS.add(new Temp(level, pos.immutable(), block, level.getGameTime() + lifeTicks));
-    TempData.get(level).add(pos, block.getBlock());
+    BlockState restore = water ? Blocks.WATER.defaultBlockState() : Blocks.AIR.defaultBlockState();
+    TEMP_BLOCKS.add(new Temp(level, pos.immutable(), block, restore, level.getGameTime() + lifeTicks));
+    TempData.get(level).add(pos, block.getBlock(), water);
     level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, block),
         pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 8, 0.3, 0.3, 0.3, 0.05);
     return true;
@@ -338,10 +355,11 @@ public final class WorldEffects {
 
   private static void removeTemp(Temp t) {
     if (t.level.getBlockState(t.pos).getBlock() == t.state.getBlock()) {
-      t.level.setBlock(t.pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+      t.level.setBlock(t.pos, t.restore, Block.UPDATE_ALL);
       t.level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, t.state),
           t.pos.getX() + 0.5, t.pos.getY() + 0.5, t.pos.getZ() + 0.5, 12, 0.3, 0.3, 0.3, 0.05);
-      t.level.playSound(null, t.pos, SoundEvents.STONE_BREAK, SoundSource.BLOCKS, 0.5f, 0.8f);
+      t.level.playSound(null, t.pos, t.state.getSoundType(t.level, t.pos, null).getBreakSound(),
+          SoundSource.BLOCKS, 0.5f, 0.8f);
     }
     TempData.get(t.level).remove(t.pos);
   }
@@ -359,7 +377,7 @@ public final class WorldEffects {
   public static void clearAll() {
     for (Temp t : TEMP_BLOCKS) {
       if (t.level.getBlockState(t.pos).getBlock() == t.state.getBlock())
-        t.level.setBlock(t.pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+        t.level.setBlock(t.pos, t.restore, Block.UPDATE_ALL);
       TempData.get(t.level).remove(t.pos);
     }
     TEMP_BLOCKS.clear();
@@ -463,10 +481,12 @@ public final class WorldEffects {
       for (Map.Entry<Long, Block> e : d.blocks.entrySet()) {
         BlockPos pos = BlockPos.of(e.getKey());
         if (level.getBlockState(pos).getBlock() == e.getValue())
-          level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+          level.setBlock(pos, d.water.contains(e.getKey()) ? Blocks.WATER.defaultBlockState()
+              : Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
       }
       if (!d.blocks.isEmpty()) {
         d.blocks.clear();
+        d.water.clear();
         d.setDirty();
       }
     }
@@ -493,8 +513,6 @@ public final class WorldEffects {
   }
 
   public static boolean iceAt(ServerLevel level, BlockPos pos, int lifeTicks, ServerPlayer owner) {
-    if (frostWater(level, pos))
-      return true;
     return placeTemp(level, pos, lifeTicks, owner, Blocks.PACKED_ICE.defaultBlockState());
   }
 }

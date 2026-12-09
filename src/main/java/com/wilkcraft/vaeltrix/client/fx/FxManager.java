@@ -58,7 +58,7 @@ public final class FxManager {
   }
 
   public enum PreviewKind {
-    HEX(false), BLINK(false), BRIDGE(false),
+    HEX(false), BLINK(false), BRIDGE(false), AIR(true),
     WALL(true), NOVA(true), TIDE(true), BLOOM(true), VEIL(true);
 
     final boolean selfCentered;

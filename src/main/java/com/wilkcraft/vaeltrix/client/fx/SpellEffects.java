@@ -11,10 +11,13 @@ import com.wilkcraft.vaeltrix.data.Power;
 import com.wilkcraft.vaeltrix.net.FxPayload;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 public final class SpellEffects {
@@ -1533,6 +1536,7 @@ public final class SpellEffects {
       case TIDE -> drawRadius(g, p, SpellShapes.TIDAL_RADIUS, WATER_LIGHT, time);
       case BLOOM -> drawRadius(g, p, SpellShapes.BLOOM_RADIUS, LEAF_LIGHT, time);
       case VEIL -> drawRadius(g, p, SpellShapes.VEIL_RADIUS, SHADOW_VIOLET, time);
+      case AIR -> drawAir(g, p, d, time);
     }
   }
 
@@ -1540,6 +1544,60 @@ public final class SpellEffects {
     double a = 0.3 + 0.08 * Math.sin(time * 0.25);
     g.band(Gfx.add(Gfx.RING), center.add(0, 0.08, 0), Math.max(0, r - 0.2), r, 64, 8f,
         (float) (time * 0.01), rgb, a, a, FULL);
+  }
+
+  private static List<Vec3> airPath;
+  private static long airPathTick = -1;
+
+  private static List<Vec3> simulateAir(Minecraft mc, Vec3 start, Vec3 look) {
+    List<Vec3> out = new ArrayList<>();
+    Vec3 h = new Vec3(look.x, 0, look.z);
+    h = h.lengthSqr() > 1.0E-4 ? h.normalize().scale(0.55) : Vec3.ZERO;
+    Vec3 m = look.scale(1.2).add(0, 0.7, 0);
+    Vec3 p = start.add(0, 0.9, 0);
+
+    for (int i = 0; i < 70; i++) {
+      double my = Math.max((m.y - 0.08) * 0.98, -0.06) + (look.y > 0 ? look.y * 0.02 : 0);
+      m = new Vec3(m.x + (h.x - m.x) * 0.15, my, m.z + (h.z - m.z) * 0.15);
+      Vec3 next = p.add(m);
+      BlockHitResult hit = mc.level.clip(new ClipContext(p, next,
+          ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player));
+      if (hit.getType() == HitResult.Type.BLOCK) {
+        out.add(hit.getLocation().subtract(start));
+        break;
+      }
+      p = next;
+      out.add(p.subtract(start));
+    }
+    return out;
+  }
+
+  private static void drawAir(Gfx g, Vec3 start, Vec3 look, double time) {
+    Minecraft mc = Minecraft.getInstance();
+    if (mc.level == null || mc.player == null)
+      return;
+
+    long now = mc.level.getGameTime();
+    if (airPath == null || airPathTick != now) {
+      airPath = simulateAir(mc, start, look);
+      airPathTick = now;
+    }
+    if (airPath.isEmpty())
+      return;
+
+    g.flat(Gfx.add(Gfx.RUNE), start.add(0, 0.06, 0), 0.9, time * 0.1, Gfx.argb(AIR_BLUE, 0.6), FULL);
+
+    int n = airPath.size();
+    for (int i = 1; i < n; i += 2) {
+      double k = i / (double) n;
+      double pulse = 0.8 + 0.2 * Math.sin(time * 0.4 - i * 0.5);
+      g.billboard(Gfx.add(Gfx.GLOW), start.add(airPath.get(i)), 0.22 * (1 - 0.4 * k), 0,
+          Gfx.argb(i % 4 == 1 ? AIR_WHITE : AIR_BLUE, 0.8 * (1 - 0.6 * k) * pulse), FULL);
+    }
+
+    Vec3 end = start.add(airPath.get(n - 1));
+    g.billboard(Gfx.add(Gfx.GLOW), end, 0.9, 0, Gfx.argb(AIR_BLUE, 0.6), FULL);
+    g.billboard(Gfx.add(Gfx.SPARK), end, 0.7, time * 0.15, Gfx.argb(AIR_WHITE, 0.8), FULL);
   }
 
   private static void drawWall(Gfx g, Vec3 pos, Vec3 look, boolean charged, double time) {
